@@ -1,0 +1,14 @@
+{
+  "name": "ShovonCodes",
+  "version": "1.0.0",
+  "title": "Claude usage",
+  "placement": {
+    "x": "left",
+    "y": "top"
+  },
+  "order": 20,
+  "size": "content",
+  "reads": [
+    "quota.snapshot"
+  ]
+}
