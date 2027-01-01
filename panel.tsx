@@ -1,97 +1,68 @@
 import type { PanelProps, PanelQuotaSnapshot } from "@infinitary/contracts";
 import { Empty, MicroLabel } from "@infinitary/ui";
 import { useEffect, useState } from "react";
-import {
-  type Account,
-  type UsageWindow,
-  ageOf,
-  claudeAccountsOf,
-  countdownOf,
-  forecastWords,
-  resetClockOf,
-  summaryOf,
-} from "./quota";
+import { Dial } from "./dial";
 import styles from "./panel.css";
+import { type Account, type UsageWindow, claudeAccountsOf, clockOf, countdownOf, summaryOf } from "./usage";
 
 const MINUTE_MS = 60_000;
 
 function useMinute(): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const tick = () => {
-      setNow(Date.now());
-      timer = setTimeout(tick, MINUTE_MS - (Date.now() % MINUTE_MS) + 50);
-    };
-    timer = setTimeout(tick, MINUTE_MS - (Date.now() % MINUTE_MS) + 50);
+    const timer = setTimeout(() => setNow(Date.now()), MINUTE_MS - (now % MINUTE_MS) + 50);
     return () => clearTimeout(timer);
-  }, []);
+  }, [now]);
   return now;
 }
 
-function percent(value: number | undefined): string {
-  return value === undefined ? "–" : `${value}%`;
+function Outlook({ window }: { window: UsageWindow }) {
+  if (window.used === undefined) return null;
+  if (!window.forecast) return <span>No forecast</span>;
+  const { runsOutIn } = window.forecast;
+  if (!runsOutIn) return null;
+  return (
+    <span className="runs-out">
+      {runsOutIn === "now" ? "Out now" : <>Out in <span className="time">{runsOutIn}</span></>}
+    </span>
+  );
 }
 
 function Reset({ window, now }: { window: UsageWindow; now: number }) {
-  if (window.resetsAtMs === undefined) return window.resetText ? <span className="reset">{window.resetText}</span> : null;
-  const clock = resetClockOf(window.resetsAtMs, now);
-  if (window.resetSinceReading) return <span className="reset">Reset at {clock}</span>;
+  if (window.resetsAtMs === undefined) return <span>{window.resetText}</span>;
+  if (window.resetSinceReading) return <span>Has reset</span>;
   return (
-    <span className="reset" data-worth-saying={window.resetWorthSaying || undefined} title={`Resets ${clock}`}>
-      <span aria-hidden>{"\u21bb "}</span>
-      <span className="visually-hidden">Resets </span>
-      {clock} · {countdownOf(window.resetsAtMs - now)}
+    <span title={`Resets ${clockOf(window.resetsAtMs, now)}`}>
+      Resets in <span className="time">{countdownOf(window.resetsAtMs - now)}</span>
     </span>
   );
 }
 
-function ForecastFigure({ window }: { window: UsageWindow }) {
-  const forecast = window.forecast;
-  const level = forecast?.kind === "percent" ? forecast.level : forecast?.kind === "spent-in" ? "red" : undefined;
-  return (
-    <span className="figure" data-level={level} data-strong={forecast?.kind === "spent-in" || undefined}>
-      {forecastWords(forecast)}
-    </span>
-  );
+function usedWords({ name, used }: UsageWindow): string {
+  return used === undefined ? `${name} now: not read` : `${name} now: ${used}% used`;
 }
 
-function forecastCaption(window: UsageWindow): string {
-  if (window.forecast?.kind === "spent-in") return "until used up";
-  if (window.forecast?.kind === "too-early") return "too early to tell";
-  return "by reset";
-}
-
-function describe(window: UsageWindow): string {
-  if (window.used === undefined) return `${window.name}: not read`;
-  const forecast = window.forecast;
-  const ahead =
-    forecast?.kind === "percent"
-      ? `, on pace for ${forecast.percent}% used by reset`
-      : forecast?.kind === "spent-in"
-        ? `, on pace to be used up in ${forecast.countdown}`
-        : "";
-  return `${window.name}: ${window.used}% used, ${window.left}% left${ahead}`;
+function forecastWords({ name, forecast, resetsAtMs }: UsageWindow, now: number): string {
+  if (!forecast || resetsAtMs === undefined) return `${name} forecast: not known yet`;
+  const reset = `the reset at ${clockOf(resetsAtMs, now)}`;
+  if (!forecast.runsOutIn) return `${name} forecast: ${forecast.percent}% used by ${reset}`;
+  if (forecast.runsOutIn === "now") return `${name} forecast: used up until ${reset}`;
+  return `${name} forecast: used up in ${forecast.runsOutIn}, before ${reset}`;
 }
 
 function Window({ window, now }: { window: UsageWindow; now: number }) {
+  const { used } = window;
+  const ahead = window.forecast?.percent;
   return (
-    <li className="window" aria-label={describe(window)} title={describe(window)}>
+    <li className="window">
       <div className="top">
-        <MicroLabel>{window.name}</MicroLabel>
-        <Reset window={window} now={now} />
+        <span className="name">{window.name}</span>
+        <Outlook window={window} />
       </div>
-      <div className="numbers">
-        <span className="figure" data-level={window.level} data-strong>
-          {percent(window.used)}
-        </span>
-        <span className="arrow" aria-hidden>
-          {">>>"}
-        </span>
-        <ForecastFigure window={window} />
-        <span className="caption">used now</span>
-        <span />
-        <span className="caption">{forecastCaption(window)}</span>
+      <Reset window={window} now={now} />
+      <div className="dials">
+        <Dial label="Used" percent={used} says={usedWords(window)} />
+        <Dial label="Forecast" percent={ahead} says={forecastWords(window, now)} />
       </div>
     </li>
   );
@@ -99,15 +70,14 @@ function Window({ window, now }: { window: UsageWindow; now: number }) {
 
 function Unread({ account }: { account: Account }) {
   if (account.status === "auth_required") return <Empty>Sign in again to read this account</Empty>;
-  if (account.detail) return <Empty>{account.detail}</Empty>;
-  return <Empty>Not read this time</Empty>;
+  return <Empty>{account.detail ?? "Not read this time"}</Empty>;
 }
 
-function AccountUsage({ account, now }: { account: Account; now: number }) {
+function AccountGauges({ account, now }: { account: Account; now: number }) {
   return (
-    <section className="account" data-stale={account.stale || undefined}>
+    <section className="account">
       {account.heading && <MicroLabel>{account.heading}</MicroLabel>}
-      {account.stale && <span className="age">{ageOf(account.measuredAt, now)}</span>}
+      {account.stale && <span className="age">As of {countdownOf(now - account.measuredAt)} ago</span>}
       {account.windows.length ? (
         <ul className="windows">
           {account.windows.map((window) => (
@@ -121,7 +91,7 @@ function AccountUsage({ account, now }: { account: Account; now: number }) {
   );
 }
 
-export default function Panel({ reads, rail, theme }: PanelProps) {
+export default function Panel({ reads, rail }: PanelProps) {
   const now = useMinute();
   const [snapshot, setSnapshot] = useState<PanelQuotaSnapshot>(null);
   useEffect(() => reads.subscribe("quota.snapshot", setSnapshot), [reads]);
@@ -129,14 +99,14 @@ export default function Panel({ reads, rail, theme }: PanelProps) {
   const summary = JSON.stringify(summaryOf(accounts));
 
   useEffect(() => {
-    rail?.summarize(JSON.parse(summary));
-  }, [rail, summary]);
+    if (snapshot) rail?.summarize(JSON.parse(summary));
+  }, [rail, snapshot, summary]);
 
   return (
-    <div className="claude-usage" data-theme={theme}>
+    <div className="claude-gauges">
       <style>{styles}</style>
       {accounts.length ? (
-        accounts.map((account) => <AccountUsage key={account.key} account={account} now={now} />)
+        accounts.map((account) => <AccountGauges key={account.key} account={account} now={now} />)
       ) : (
         <Empty>No Claude reading yet</Empty>
       )}
