@@ -69,6 +69,7 @@
 .claude-gauges .window:only-child .dials {
   grid-area: 1 / 2 / span 3;
   margin-top: 0;
+  padding-right: 2px;
 }
 
 .claude-gauges .time {
@@ -84,6 +85,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 44px;
 }
 
 .claude-gauges .dial[data-tone="calm"] {
@@ -101,8 +103,8 @@
 .claude-gauges .face {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 44px;
+  height: 44px;
 }
 
 .claude-gauges .face > * {
@@ -125,7 +127,7 @@
 
 .claude-gauges .figure {
   font-family: var(--font-mono);
-  font-size: var(--text-md);
+  font-size: var(--text-base);
   line-height: 1;
   color: var(--fg-2);
 }
@@ -145,7 +147,7 @@
 }
 
 .claude-gauges .label {
-  margin-top: -8px;
+  margin-top: -7px;
   font-size: var(--text-xs);
   line-height: var(--leading-tight);
   color: var(--fg-2);

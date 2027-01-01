@@ -20,17 +20,17 @@ export function Dial({ label, percent, says }: DialProps) {
   return (
     <div className="dial" data-tone={tone} role="img" aria-label={says} title={says}>
       <div className="face">
-        <svg viewBox="0 0 52 52" aria-hidden>
+        <svg viewBox="0 0 44 44" aria-hidden>
           {SEGMENT_ANGLES.map((angle, index) => (
             <line
               key={angle}
               className="segment"
               data-lit={index < lit || undefined}
-              x1="26"
-              x2="26"
+              x1="22"
+              x2="22"
               y1="0"
               y2="5.5"
-              transform={`rotate(${angle} 26 26)`}
+              transform={`rotate(${angle} 22 22)`}
             />
           ))}
         </svg>
